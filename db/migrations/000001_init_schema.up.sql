@@ -252,13 +252,4 @@ ALTER TABLE "payment_attempts" ADD FOREIGN KEY ("booking_id") REFERENCES "bookin
 
 ALTER TABLE "issued_tickets" ADD FOREIGN KEY ("booking_item_id") REFERENCES "booking_items" ("id") DEFERRABLE INITIALLY IMMEDIATE;
 
-CREATE TABLE "bookings_bookings" (
-  "bookings_user_id" uuid,
-  "bookings_event_id" uuid,
-  PRIMARY KEY ("bookings_user_id", "bookings_event_id")
-);
-
-ALTER TABLE "bookings_bookings" ADD FOREIGN KEY ("bookings_user_id") REFERENCES "bookings" ("user_id") DEFERRABLE INITIALLY IMMEDIATE;
-
-ALTER TABLE "bookings_bookings" ADD FOREIGN KEY ("bookings_event_id") REFERENCES "bookings" ("event_id") DEFERRABLE INITIALLY IMMEDIATE;
 
