@@ -6,6 +6,7 @@ Fidelity Tickets is an event ticketing platform for popular concerts with assign
 
 - [Project brief](docs/PROJECT_BRIEF.md): what the product is intended to do, scope, requirements, and current design checkpoint.
 - [Architecture](docs/ARCHITECTURE.md): core entities, APIs, current high-level design, booking flow, and planned deep dives.
+- [Migration guide](db/migrations/README.md): paired migration rules and how to create the next migration.
 
 ## Credits
 
