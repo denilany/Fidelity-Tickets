@@ -7,8 +7,9 @@ package db
 
 import (
 	"context"
+	"database/sql"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
 )
 
 const createUser = `-- name: CreateUser :one
@@ -23,13 +24,13 @@ RETURNING id, email, full_name, created_at, updated_at
 `
 
 type CreateUserParams struct {
-	ID       pgtype.UUID `json:"id"`
-	Email    string      `json:"email"`
-	FullName pgtype.Text `json:"full_name"`
+	ID       uuid.UUID      `json:"id"`
+	Email    string         `json:"email"`
+	FullName sql.NullString `json:"full_name"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.ID, arg.Email, arg.FullName)
+	row := q.db.QueryRowContext(ctx, createUser, arg.ID, arg.Email, arg.FullName)
 	var i User
 	err := row.Scan(
 		&i.ID,

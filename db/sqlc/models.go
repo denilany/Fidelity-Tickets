@@ -5,10 +5,14 @@
 package db
 
 import (
+	"database/sql"
 	"database/sql/driver"
+	"encoding/json"
 	"fmt"
+	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/google/uuid"
+	"github.com/sqlc-dev/pqtype"
 )
 
 type BookingStatus string
@@ -280,142 +284,142 @@ func (ns NullWebhookStatus) Value() (driver.Value, error) {
 }
 
 type Booking struct {
-	ID               pgtype.UUID        `json:"id"`
-	UserID           pgtype.UUID        `json:"user_id"`
-	EventID          pgtype.UUID        `json:"event_id"`
-	Status           BookingStatus      `json:"status"`
-	ExpiresAt        pgtype.Timestamptz `json:"expires_at"`
-	TotalAmountMinor int64              `json:"total_amount_minor"`
-	Currency         string             `json:"currency"`
-	IdempotencyKey   string             `json:"idempotency_key"`
-	CreatedAt        pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt        pgtype.Timestamptz `json:"updated_at"`
+	ID               uuid.UUID     `json:"id"`
+	UserID           uuid.UUID     `json:"user_id"`
+	EventID          uuid.UUID     `json:"event_id"`
+	Status           BookingStatus `json:"status"`
+	ExpiresAt        sql.NullTime  `json:"expires_at"`
+	TotalAmountMinor int64         `json:"total_amount_minor"`
+	Currency         string        `json:"currency"`
+	IdempotencyKey   string        `json:"idempotency_key"`
+	CreatedAt        time.Time     `json:"created_at"`
+	UpdatedAt        time.Time     `json:"updated_at"`
 }
 
 type BookingItem struct {
-	ID            pgtype.UUID        `json:"id"`
-	BookingID     pgtype.UUID        `json:"booking_id"`
-	EventTicketID pgtype.UUID        `json:"event_ticket_id"`
-	PriceMinor    int64              `json:"price_minor"`
-	Currency      string             `json:"currency"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
+	ID            uuid.UUID `json:"id"`
+	BookingID     uuid.UUID `json:"booking_id"`
+	EventTicketID uuid.UUID `json:"event_ticket_id"`
+	PriceMinor    int64     `json:"price_minor"`
+	Currency      string    `json:"currency"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 type Event struct {
-	ID           pgtype.UUID        `json:"id"`
-	VenueID      pgtype.UUID        `json:"venue_id"`
-	Name         string             `json:"name"`
-	Description  pgtype.Text        `json:"description"`
-	StartsAt     pgtype.Timestamptz `json:"starts_at"`
-	DoorsOpenAt  pgtype.Timestamptz `json:"doors_open_at"`
-	SalesStartAt pgtype.Timestamptz `json:"sales_start_at"`
-	Status       EventStatus        `json:"status"`
-	CreatedAt    pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	ID           uuid.UUID      `json:"id"`
+	VenueID      uuid.UUID      `json:"venue_id"`
+	Name         string         `json:"name"`
+	Description  sql.NullString `json:"description"`
+	StartsAt     time.Time      `json:"starts_at"`
+	DoorsOpenAt  sql.NullTime   `json:"doors_open_at"`
+	SalesStartAt sql.NullTime   `json:"sales_start_at"`
+	Status       EventStatus    `json:"status"`
+	CreatedAt    time.Time      `json:"created_at"`
+	UpdatedAt    time.Time      `json:"updated_at"`
 }
 
 type EventPerformer struct {
-	EventID      pgtype.UUID `json:"event_id"`
-	PerformerID  pgtype.UUID `json:"performer_id"`
-	BillingOrder int32       `json:"billing_order"`
+	EventID      uuid.UUID `json:"event_id"`
+	PerformerID  uuid.UUID `json:"performer_id"`
+	BillingOrder int32     `json:"billing_order"`
 }
 
 type EventTicket struct {
-	ID                pgtype.UUID        `json:"id"`
-	EventID           pgtype.UUID        `json:"event_id"`
-	SeatID            pgtype.UUID        `json:"seat_id"`
-	PriceMinor        int64              `json:"price_minor"`
-	Currency          string             `json:"currency"`
-	Status            EventTicketStatus  `json:"status"`
-	Version           int32              `json:"version"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
-	AssignedBookingID pgtype.UUID        `json:"assigned_booking_id"`
-	HoldExpiresAt     pgtype.Timestamptz `json:"hold_expires_at"`
+	ID                uuid.UUID         `json:"id"`
+	EventID           uuid.UUID         `json:"event_id"`
+	SeatID            uuid.UUID         `json:"seat_id"`
+	PriceMinor        int64             `json:"price_minor"`
+	Currency          string            `json:"currency"`
+	Status            EventTicketStatus `json:"status"`
+	Version           int32             `json:"version"`
+	CreatedAt         time.Time         `json:"created_at"`
+	UpdatedAt         time.Time         `json:"updated_at"`
+	AssignedBookingID uuid.NullUUID     `json:"assigned_booking_id"`
+	HoldExpiresAt     sql.NullTime      `json:"hold_expires_at"`
 }
 
 type IssuedTicket struct {
-	ID             pgtype.UUID        `json:"id"`
-	BookingItemID  pgtype.UUID        `json:"booking_item_id"`
+	ID             uuid.UUID          `json:"id"`
+	BookingItemID  uuid.UUID          `json:"booking_item_id"`
 	TicketCodeHash string             `json:"ticket_code_hash"`
 	Status         IssuedTicketStatus `json:"status"`
-	IssuedAt       pgtype.Timestamptz `json:"issued_at"`
-	CheckedInAt    pgtype.Timestamptz `json:"checked_in_at"`
+	IssuedAt       time.Time          `json:"issued_at"`
+	CheckedInAt    sql.NullTime       `json:"checked_in_at"`
 }
 
 type OutboxEvent struct {
-	ID            pgtype.UUID        `json:"id"`
-	AggregateType string             `json:"aggregate_type"`
-	AggregateID   pgtype.UUID        `json:"aggregate_id"`
-	EventType     string             `json:"event_type"`
-	Payload       []byte             `json:"payload"`
-	CreatedAt     pgtype.Timestamptz `json:"created_at"`
-	PublishedAt   pgtype.Timestamptz `json:"published_at"`
-	Attempts      int32              `json:"attempts"`
+	ID            uuid.UUID       `json:"id"`
+	AggregateType string          `json:"aggregate_type"`
+	AggregateID   uuid.UUID       `json:"aggregate_id"`
+	EventType     string          `json:"event_type"`
+	Payload       json.RawMessage `json:"payload"`
+	CreatedAt     time.Time       `json:"created_at"`
+	PublishedAt   sql.NullTime    `json:"published_at"`
+	Attempts      int32           `json:"attempts"`
 }
 
 type PaymentAttempt struct {
-	ID                pgtype.UUID        `json:"id"`
-	BookingID         pgtype.UUID        `json:"booking_id"`
-	Provider          string             `json:"provider"`
-	ProviderPaymentID pgtype.Text        `json:"provider_payment_id"`
-	IdempotencyKey    string             `json:"idempotency_key"`
-	Status            PaymentStatus      `json:"status"`
-	AmountMinor       int64              `json:"amount_minor"`
-	Currency          string             `json:"currency"`
-	CreatedAt         pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt         pgtype.Timestamptz `json:"updated_at"`
+	ID                uuid.UUID      `json:"id"`
+	BookingID         uuid.UUID      `json:"booking_id"`
+	Provider          string         `json:"provider"`
+	ProviderPaymentID sql.NullString `json:"provider_payment_id"`
+	IdempotencyKey    string         `json:"idempotency_key"`
+	Status            PaymentStatus  `json:"status"`
+	AmountMinor       int64          `json:"amount_minor"`
+	Currency          string         `json:"currency"`
+	CreatedAt         time.Time      `json:"created_at"`
+	UpdatedAt         time.Time      `json:"updated_at"`
 }
 
 type Performer struct {
-	ID          pgtype.UUID        `json:"id"`
-	Name        string             `json:"name"`
-	Description pgtype.Text        `json:"description"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID          uuid.UUID      `json:"id"`
+	Name        string         `json:"name"`
+	Description sql.NullString `json:"description"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 type Seat struct {
-	ID         pgtype.UUID    `json:"id"`
-	SectionID  pgtype.UUID    `json:"section_id"`
+	ID         uuid.UUID      `json:"id"`
+	SectionID  uuid.UUID      `json:"section_id"`
 	RowLabel   string         `json:"row_label"`
 	SeatNumber string         `json:"seat_number"`
-	MapX       pgtype.Numeric `json:"map_x"`
-	MapY       pgtype.Numeric `json:"map_y"`
+	MapX       sql.NullString `json:"map_x"`
+	MapY       sql.NullString `json:"map_y"`
 }
 
 type Section struct {
-	ID        pgtype.UUID `json:"id"`
-	VenueID   pgtype.UUID `json:"venue_id"`
-	Name      string      `json:"name"`
-	Level     pgtype.Text `json:"level"`
-	SortOrder pgtype.Int4 `json:"sort_order"`
+	ID        uuid.UUID      `json:"id"`
+	VenueID   uuid.UUID      `json:"venue_id"`
+	Name      string         `json:"name"`
+	Level     sql.NullString `json:"level"`
+	SortOrder sql.NullInt32  `json:"sort_order"`
 }
 
 type User struct {
-	ID        pgtype.UUID        `json:"id"`
-	Email     string             `json:"email"`
-	FullName  pgtype.Text        `json:"full_name"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID        uuid.UUID      `json:"id"`
+	Email     string         `json:"email"`
+	FullName  sql.NullString `json:"full_name"`
+	CreatedAt time.Time      `json:"created_at"`
+	UpdatedAt time.Time      `json:"updated_at"`
 }
 
 type Venue struct {
-	ID          pgtype.UUID        `json:"id"`
-	Name        string             `json:"name"`
-	Address     pgtype.Text        `json:"address"`
-	City        pgtype.Text        `json:"city"`
-	CountryCode pgtype.Text        `json:"country_code"`
-	Timezone    string             `json:"timezone"`
-	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	ID          uuid.UUID      `json:"id"`
+	Name        string         `json:"name"`
+	Address     sql.NullString `json:"address"`
+	City        sql.NullString `json:"city"`
+	CountryCode sql.NullString `json:"country_code"`
+	Timezone    string         `json:"timezone"`
+	CreatedAt   time.Time      `json:"created_at"`
 }
 
 type WebhookEvent struct {
-	ID              pgtype.UUID        `json:"id"`
-	Provider        string             `json:"provider"`
-	ProviderEventID string             `json:"provider_event_id"`
-	EventType       string             `json:"event_type"`
-	Status          WebhookStatus      `json:"status"`
-	Payload         []byte             `json:"payload"`
-	ReceivedAt      pgtype.Timestamptz `json:"received_at"`
-	ProcessedAt     pgtype.Timestamptz `json:"processed_at"`
+	ID              uuid.UUID             `json:"id"`
+	Provider        string                `json:"provider"`
+	ProviderEventID string                `json:"provider_event_id"`
+	EventType       string                `json:"event_type"`
+	Status          WebhookStatus         `json:"status"`
+	Payload         pqtype.NullRawMessage `json:"payload"`
+	ReceivedAt      time.Time             `json:"received_at"`
+	ProcessedAt     sql.NullTime          `json:"processed_at"`
 }
