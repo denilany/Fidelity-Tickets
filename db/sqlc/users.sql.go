@@ -14,11 +14,17 @@ import (
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-  id, 
-  email, 
-  full_name
+  id,
+  email,
+  full_name,
+  created_at,
+  updated_at
 ) VALUES (
-  $1, $2, $3
+  $1,
+  $2,
+  $3,
+  CURRENT_TIMESTAMP,
+  CURRENT_TIMESTAMP
 )
 RETURNING id, email, full_name, created_at, updated_at
 `
@@ -31,6 +37,75 @@ type CreateUserParams struct {
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
 	row := q.db.QueryRowContext(ctx, createUser, arg.ID, arg.Email, arg.FullName)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.FullName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByEmail = `-- name: GetUserByEmail :one
+SELECT id, email, full_name, created_at, updated_at
+FROM users
+WHERE email = $1
+LIMIT 1
+`
+
+func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByEmail, email)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.FullName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getUserByID = `-- name: GetUserByID :one
+SELECT id, email, full_name, created_at, updated_at
+FROM users
+WHERE id = $1
+LIMIT 1
+`
+
+func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRowContext(ctx, getUserByID, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.FullName,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateUser = `-- name: UpdateUser :one
+UPDATE users
+SET
+  email = $1,
+  full_name = $2,
+  updated_at = CURRENT_TIMESTAMP
+WHERE id = $3
+RETURNING id, email, full_name, created_at, updated_at
+`
+
+type UpdateUserParams struct {
+	Email    string         `json:"email"`
+	FullName sql.NullString `json:"full_name"`
+	ID       uuid.UUID      `json:"id"`
+}
+
+func (q *Queries) UpdateUser(ctx context.Context, arg UpdateUserParams) (User, error) {
+	row := q.db.QueryRowContext(ctx, updateUser, arg.Email, arg.FullName, arg.ID)
 	var i User
 	err := row.Scan(
 		&i.ID,
