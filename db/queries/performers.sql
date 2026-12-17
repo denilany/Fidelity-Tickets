@@ -28,7 +28,7 @@ OFFSET sqlc.arg(page_offset)::int;
 -- name: UpdatePerformerInfo :one
 UPDATE performers
 SET
-  name = sqlc.arg(name),
-  description = sqlc.narg(description)
+  name = COALESCE(sqlc.narg(name)::varchar, name),
+  description = COALESCE(sqlc.narg(description)::text, description)
 WHERE id = sqlc.arg(id)
 RETURNING *;

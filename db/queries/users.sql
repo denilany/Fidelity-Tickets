@@ -29,8 +29,8 @@ LIMIT 1;
 -- name: UpdateUser :one
 UPDATE users
 SET
-  email = sqlc.arg(email),
-  full_name = sqlc.narg(full_name),
+  email = COALESCE(sqlc.narg(email)::varchar, email),
+  full_name = COALESCE(sqlc.narg(full_name)::varchar, full_name),
   updated_at = CURRENT_TIMESTAMP
 WHERE id = sqlc.arg(id)
 RETURNING *;

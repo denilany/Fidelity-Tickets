@@ -91,15 +91,15 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 const updateUser = `-- name: UpdateUser :one
 UPDATE users
 SET
-  email = $1,
-  full_name = $2,
+  email = COALESCE($1::varchar, email),
+  full_name = COALESCE($2::varchar, full_name),
   updated_at = CURRENT_TIMESTAMP
 WHERE id = $3
 RETURNING id, email, full_name, created_at, updated_at
 `
 
 type UpdateUserParams struct {
-	Email    string         `json:"email"`
+	Email    sql.NullString `json:"email"`
 	FullName sql.NullString `json:"full_name"`
 	ID       uuid.UUID      `json:"id"`
 }

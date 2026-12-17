@@ -108,14 +108,14 @@ func (q *Queries) ListPerformers(ctx context.Context, arg ListPerformersParams) 
 const updatePerformerInfo = `-- name: UpdatePerformerInfo :one
 UPDATE performers
 SET
-  name = $1,
-  description = $2
+  name = COALESCE($1::varchar, name),
+  description = COALESCE($2::text, description)
 WHERE id = $3
 RETURNING id, name, description, created_at
 `
 
 type UpdatePerformerInfoParams struct {
-	Name        string         `json:"name"`
+	Name        sql.NullString `json:"name"`
 	Description sql.NullString `json:"description"`
 	ID          uuid.UUID      `json:"id"`
 }
