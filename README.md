@@ -14,4 +14,4 @@ Fidelity Tickets is an event ticketing platform for popular concerts with assign
 
 ## Current checkpoint
 
-The initial design sections are recorded: scenario, requirements, core entities, APIs, and baseline high-level design. The next design section is the first deep dive: temporary seat reservations, contention, and preventing double booking. No application implementation has been started in this directory yet.
+The initial design sections are recorded: scenario, requirements, core entities, APIs, and baseline high-level design. The next design section is the first deep dive: temporary seat reservations, contention, and preventing double booking.
