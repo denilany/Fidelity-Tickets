@@ -2,7 +2,7 @@ MIGRATE ?= migrate
 MIGRATIONS_DIR ?= db/migrations
 DATABASE_URL ?=postgresql://root:secret@localhost:5445/fidelity_tickets?sslmode=disable
 
-.PHONY: help up down down-all create postgres createdb dropdb
+.PHONY: help up down down-all create postgres createdb dropdb sqlc
 
 help:
 	@printf '%s\n' \
@@ -36,3 +36,6 @@ createdb:
 
 dropdb:
 	docker exec -it postgres19rcl dropdb fidelity_tickets
+
+sqlc: 
+	sqlc generate
