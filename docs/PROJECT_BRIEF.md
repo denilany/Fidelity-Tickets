@@ -62,4 +62,4 @@ The design is organized into these stages:
 5. Deep dives: reservation and contention; read scaling; popular-event traffic and real-time updates; search
 6. Updated final design
 
-The current checkpoint is after step 4's baseline high-level design. The next topic is temporary seat reservations and no-double-booking behavior. Technical choices should be validated against platform documentation and load measurements before production use.
+The current checkpoint includes the baseline high-level design, five database migration pairs, and an initial sqlc query set. The planned reservation design uses Redis locks with TTL for temporary seat contention and PostgreSQL transactions as the final safeguard against double booking. Before application code connects these pieces, finalize multi-seat atomicity, lock ownership and expiry, Redis/database recovery, and payment compensation. Technical choices should be validated against platform documentation and load measurements before production use.

@@ -4,7 +4,7 @@
 
 This document records the current architecture for Fidelity Tickets, an event ticketing platform for popular concerts with assigned seats.
 
-**Design progress:** requirements, entities, APIs, and baseline high-level design are recorded. The next design task is the reservation deep dive: temporary holds, contention, expiration, and the final database safeguard against double booking.
+**Design and implementation checkpoint:** requirements, entities, APIs, and the high-level design are recorded. The five migration pairs and the initial sqlc query set are in place. The intended reservation architecture retains Redis for temporary per-seat locks and PostgreSQL for durable booking state and the final no-double-booking check. Application services have not yet connected these pieces. Before implementing that flow, finalize multi-seat atomicity, lock ownership and expiry, Redis/database recovery, and payment compensation behavior.
 
 ## Domain model
 
@@ -34,7 +34,7 @@ erDiagram
     BOOKING ||--o{ PAYMENT : has_attempts
 ```
 
-The exact relational schema and constraints remain to be designed. In particular, database constraints and transactional updates must support the no-double-booking invariant.
+The current relational schema is defined in `db/migrations/000001_core_catalog` through `000005_ticket_issuance`. It includes event-specific seat inventory, bookings, booking items, payment attempts, webhook deduplication, outbox events, and issued tickets. The migration set and sqlc queries are a starting implementation of this model; transaction boundaries and several concurrency invariants still need to be finalized in the service layer.
 
 ## Initial APIs
 
@@ -56,31 +56,41 @@ GET /events/search?keyword={keyword}&start={date}&end={date}&pageSize={size}&pag
 
 Returns a paginated list of matching events.
 
-### Initial booking request
+### Reserve seats and create a booking
 
 ```http
 POST /bookings
 {
   "eventId": "event_123",
-  "ticketIds": ["ticket_45", "ticket_46"]
+  "ticketIds": ["ticket_45", "ticket_46"],
+  "idempotencyKey": "client-generated-key"
 }
 ```
 
-Returns a `bookingId`. This simple shape is only the starting point. The planned booking design will separate creating a time-limited reservation from confirming a purchase after payment.
+The server returns a `bookingId` and `expiresAt` after acquiring temporary seat locks and persisting the holds. Payment starts in a separate request. The payment provider's webhook confirms the booking asynchronously.
 
-## Baseline high-level design
+## High-level design (target)
+
+This diagram describes the intended system architecture; several services and integrations are not implemented yet.
 
 ```mermaid
 flowchart LR
     Fan[Fan web or mobile app] --> Gateway[API Gateway]
     Gateway --> EventService[Event Service]
     Gateway --> BookingService[Booking Service]
-    EventService --> Search[(Event search index or indexed DB queries)]
+    EventService --> Search[(Indexed PostgreSQL queries; dedicated search later if needed)]
     EventService --> DB[(PostgreSQL)]
+    BookingService --> Redis[(Redis seat locks with TTL)]
     BookingService --> DB
-    DB --- Events[Events, performers, venues]
-    DB --- Inventory[Tickets, bookings, payments]
+    BookingService --> PaymentProvider[Payment provider]
+    PaymentProvider --> Webhook[Webhook handler]
+    Webhook --> DB
+    DB --> Publisher[Outbox publisher]
+    Publisher --> Queue[Queue]
+    Queue --> Workers[Ticket and notification workers]
 ```
+
+Redis controls short-lived seat contention during checkout. PostgreSQL remains the durable record of ticket, booking, and payment state, and its conditional updates inside a transaction are the final safeguard if a Redis lock expires, disappears, or is acquired inconsistently. Redis and PostgreSQL are separate systems, so recovery and reconciliation are part of the design.
 
 ### Event viewing and search
 
@@ -88,29 +98,29 @@ The API Gateway routes read requests to the Event Service. The service returns e
 
 Event pages and seat maps are read-heavy. Static information such as event descriptions, performer details, and venue layouts can be cached as the design evolves. Availability changes more often and needs separate freshness decisions.
 
-### Booking
+### Booking and seat ownership
 
-The API Gateway routes booking requests to the Booking Service. In the baseline flow, that service checks ticket availability and updates ticket and booking records in a PostgreSQL transaction. Ticket inventory and booking data share a database because they are tightly coupled by the booking invariant and need an atomic update.
+The API Gateway routes booking requests to the Booking Service. Redis provides temporary per-seat locks with an expiry. For a booking with multiple seats, the service acquires locks in a stable order and releases all acquired locks if any requested seat cannot be locked. It then uses a short PostgreSQL transaction to create the booking and booking items and conditionally mark every ticket held by that booking. If any ticket update fails, the whole transaction rolls back and the service releases the Redis locks. Ticket inventory and booking data share PostgreSQL because they are tightly coupled by the booking invariant and need an atomic update.
 
-The baseline flow can reject a fan after they have spent time filling out payment details. The next deep dive will introduce a short-lived hold so a seat is reserved during checkout. Payment must not be performed while a database transaction or row lock is held open.
+The existing `HoldEventTicket` sqlc query is a conditional database claim for one ticket. It does not acquire a Redis lock, coordinate a multi-seat transaction, or implement the booking service. The application layer must use it within a transaction and verify that every requested ticket was claimed. Do not hold a PostgreSQL transaction open while calling the payment provider.
 
-## Planned reservation and payment flow
+## Planned Redis reservation and payment flow
 
-The design will evolve toward this flow, consistent with the article:
+The intended flow is:
 
-1. Fan requests one or more seats.
-2. Booking Service attempts to hold them for a limited checkout window and records a booking in progress.
-3. Fan completes payment through a payment provider.
-4. The provider sends an authenticated webhook for the payment result.
-5. The system confirms the booking and marks tickets sold in a database transaction, with idempotent handling of repeated webhook events.
-6. If a hold expires or payment fails, the booking is failed/expired and the seats become eligible for another fan.
-7. If payment succeeds after the seat has been reallocated, the system needs a defined compensation path, such as refunding the payment and surfacing the case for reconciliation.
+1. Fan requests one or more seats. The service validates the request and derives a stable idempotency key, booking ID, and checkout expiry; it does not persist a booking yet.
+2. Booking Service acquires a Redis lock for each event ticket using a unique owner token and a TTL. It acquires tickets in a stable order. If any lock fails, it releases the locks it already acquired using an owner-checked delete and returns a conflict.
+3. In a short PostgreSQL transaction, the service inserts the pending booking and booking items and marks each corresponding `event_tickets` row held by that booking, with the same expiry. The conditional update must succeed for every requested ticket. If not, the transaction rolls back and the Redis locks are released.
+4. The service commits before initiating payment. It uses a stable payment idempotency key and records the payment attempt.
+5. The webhook endpoint verifies the provider signature, records the provider event ID once, and acknowledges delivery promptly. Processing then confirms payment and, in one database transaction, marks the held tickets sold, confirms the booking, issues tickets, and writes outbox events. Repeated webhook delivery must be idempotent.
+6. An expiry worker finds expired pending bookings, releases held inventory in PostgreSQL, and attempts an owner-checked Redis release. Redis TTL expiry remains a cleanup fallback. The worker and webhook must serialize through the database state so only one outcome can claim the seats.
+7. If payment succeeds after the hold expired or seats were reassigned, the final database condition fails. The system must trigger a refund or another explicit compensation and reconciliation path; it must not sell a ticket whose hold no longer belongs to the booking.
 
-The article explores Redis-backed distributed holds with TTL and a database transaction using row-level locking or optimistic concurrency control as the final protection against double booking. The detailed hold ownership, expiry, and recovery rules are not yet decided; these are the next design items.
+The `event_tickets.version` column is incremented by the current hold queries, but no query currently checks an expected version. The final implementation must either use that column for optimistic concurrency or rely on conditional row updates/locking consistently. Redis locks reduce contention and improve checkout ownership; PostgreSQL remains authoritative for durable ticket state.
 
 ## Deep dives still to complete
 
-1. **Reservation and contention:** hold acquisition/release, TTL behavior, multi-seat atomicity, retries, race at expiry, and database safety constraints.
+1. **Reservation and contention:** finalize Redis key format, owner tokens, lock TTL/renewal, all-or-none multi-seat acquisition, database transaction boundaries, retries, expiry races, and compensation.
 2. **Read scaling:** cache static event data and seat maps; decide how fresh availability must be.
 3. **Popular events:** seat map staleness, real-time updates (such as SSE), and a virtual waiting queue to limit admitted booking traffic.
 4. **Search:** query patterns, database indexes, and whether a dedicated search system is justified.
@@ -121,10 +131,10 @@ The article explores Redis-backed distributed holds with TTL and a database tran
 | Topic | Current position | To resolve |
 |---|---|---|
 | Initial product | Popular concert with assigned seats | Exact sample concert and venue data |
-| Core consistency boundary | Ticket and booking updates in one relational database transaction | Schema, isolation, constraints, and retry behavior |
-| Hold mechanism | Article's deep dive explores a Redis distributed lock with expiry; database remains the final sale safeguard | Lock key/value model, fencing/ownership, renewal, crash handling, and reconciliation |
+| Core consistency boundary | Ticket and booking updates in one PostgreSQL transaction | Finalize conditional updates or version checks, multi-ticket rollback, and retry behavior |
+| Hold mechanism | Redis locks with TTL manage temporary seat contention; PostgreSQL remains the durable inventory authority and final sale safeguard | Lock key format, owner tokens, renewal, failure recovery, and reconciliation |
 | Payment | External provider with webhook-based confirmation | Provider, idempotency strategy, timeout behavior, refunds, and reconciliation |
-| Search | Start with indexed SQL queries | Search engine only if requirements/load justify it |
+| Search | Start with indexed SQL queries | Query indexes and measured latency; dedicated search engine only if requirements/load justify it |
 | Peak capacity | Article's 10-million-user example is an aspirational scenario | Define measurable request rate, concurrent users, latency objective, and acceptable queue time |
 | Real-time seat updates | Consider SSE in its deep dive | Whether this complexity improves the intended user experience |
 

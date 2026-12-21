@@ -14,4 +14,4 @@ Fidelity Tickets is an event ticketing platform for popular concerts with assign
 
 ## Current checkpoint
 
-The initial design sections are recorded: scenario, requirements, core entities, APIs, and baseline high-level design. The next design section is the first deep dive: temporary seat reservations, contention, and preventing double booking.
+The scenario, requirements, entities, APIs, and baseline high-level design are recorded. Five database migration pairs and an initial sqlc query set are in place. The next design checkpoint is to finalize the Redis seat-lock flow, multi-seat atomicity, expiry and recovery behavior, and the PostgreSQL transaction that prevents double booking before connecting these pieces in application services.
