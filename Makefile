@@ -2,7 +2,7 @@ MIGRATE ?= migrate
 MIGRATIONS_DIR ?= db/migrations
 DATABASE_URL ?=postgresql://root:secret@localhost:5445/fidelity_tickets?sslmode=disable
 
-.PHONY: help up down down-all create postgres createdb dropdb sqlc
+.PHONY: help up down down-all create postgres createdb dropdb sqlc test
 
 help:
 	@printf '%s\n' \
@@ -39,3 +39,6 @@ dropdb:
 
 sqlc: 
 	sqlc generate
+
+test:
+	DATABASE_URL="$(DATABASE_URL)" go test -v ./db/sqlc/atest
